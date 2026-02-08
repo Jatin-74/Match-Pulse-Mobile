@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Match Pulse Mobile</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;700&family=Playfair+Display:ital,wght@1,400;1,700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --bg-deep: #0a0205;
+            --accent: #ff3385;
+            --glass: rgba(255, 255, 255, 0.08);
+            --glass-border: rgba(255, 255, 255, 0.15);
+            --font-display: 'Playfair Display', serif;
+            --font-body: 'Montserrat', sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            background-color: var(--bg-deep);
+            background: radial-gradient(circle at center, #1f0510 0%, #000000 100%);
+            color: #fff;
+            font-family: var(--font-body);
+            min-height: 100dvh;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+
+        #rain-container { position: fixed; inset: 0; pointer-events: none; z-index: -1; }
+        .rain-heart {
+            position: absolute; top: -50px; color: var(--accent); opacity: 0.3;
+            animation: fall linear forwards;
+        }
+        @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+
+        #transition-layer { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; }
+        .heart-transition { color: var(--accent); font-size: 0px; filter: drop-shadow(0 0 50px var(--accent)); transition: font-size 0.8s cubic-bezier(0.6, 0.04, 0.98, 0.335); }
+
+        .screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            padding: 20px;
+            padding-top: 40px;
+            width: 100%;
+            min-height: 100dvh;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+        .screen.active { display: flex; opacity: 1; }
+
+        .brand-name {
+            font-family: var(--font-display);
+            font-size: clamp(2.5rem, 12vw, 4.5rem);
+            font-style: italic;
+            background: linear-gradient(to bottom, #fff, var(--accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 5px;
+            line-height: 1;
+            text-align: center;
+            white-space: nowrap; 
+        }
+
+        .glass-container {
+            background: var(--glass);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 25px;
+            width: 100%;
+            max-width: 500px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 40px;
+        }
+
+        .page-header {
+            font-family: var(--font-display); 
+            font-size: 2rem; 
+            margin-bottom: 5px;
+            color: var(--accent);
+            text-shadow: 0 0 15px rgba(255, 51, 133, 0.4);
+        }
+
+        .stage-area { display: flex; flex-direction: column; gap: 20px; width: 100%; margin-top: 15px; }
+
+        .cam-frame {
+            position: relative; width: 100%; aspect-ratio: 1 / 1;
+            background: #000; border-radius: 18px; border: 1px solid var(--glass-border); overflow: hidden;
+        }
+        
+        /* FIX: Removed global transform. Only applied via class now. */
+        canvas { width: 100%; height: 100%; object-fit: cover; transition: transform 0.3s; }
+        .mirrored { transform: scaleX(-1); } /* Only for live camera */
+
+        .frame-controls {
+            position: absolute; bottom: 10px; width: 100%;
+            display: flex; justify-content: center; gap: 10px;
+            z-index: 10;
+        }
+
+        .input-group { display: flex; gap: 10px; width: 100%; margin-top: 12px; }
+
+        .name-input {
+            flex: 1; min-width: 0; height: 50px;
+            background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 12px; color: white; font-family: var(--font-body); font-size: 16px;
+            padding: 0 15px; outline: none;
+        }
+
+        .zodiac-select {
+            flex: 0 0 110px; height: 50px;
+            background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 12px; color: white; font-family: var(--font-body); font-size: 16px;
+            padding-left: 10px; outline: none; appearance: none;
+            background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23FFFFFF%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E");
+            background-repeat: no-repeat; background-position: right 12px center; background-size: 10px;
+        }
+        .zodiac-select option { background: #000; }
+        .name-input:focus, .zodiac-select:focus { border-color: var(--accent); }
+
+        @keyframes pulse { 
+            0%, 100% { box-shadow: 0 0 10px rgba(255,51,133,0.3); } 
+            50% { box-shadow: 0 0 25px rgba(255,51,133,0.8); border-color: #ff99cc; } 
+        }
+
+        .btn-mini {
+            background: rgba(0,0,0,0.6); border: 1px solid var(--accent);
+            color: #fff; padding: 6px 15px; border-radius: 20px; 
+            font-size: 0.75rem; font-weight: 600; cursor: pointer;
+            animation: pulse 2s infinite;
+        }
+        
+        .btn-upload {
+            background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.4);
+            animation: none;
+        }
+
+        .btn-main {
+            background: transparent; border: 1px solid var(--accent);
+            color: white; padding: 15px 40px; border-radius: 50px;
+            font-family: var(--font-body); font-weight: 700; letter-spacing: 1px;
+            text-transform: uppercase; margin-top: 30px;
+            animation: pulse 2s infinite;
+        }
+
+        .center-controls { margin: 15px 0; display: flex; flex-direction: column; align-items: center; }
+        .scanner-btn {
+            position: relative; width: 90px; height: 90px;
+            border-radius: 50%; background: rgba(0,0,0,0.3);
+            border: 2px solid rgba(255,255,255,0.2);
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0.5; transition: 0.3s;
+        }
+        .scanner-btn.ready { opacity: 1; border-color: var(--accent); }
+        .scanner-btn.holding { transform: scale(0.9); box-shadow: 0 0 30px var(--accent); }
+        .progress-ring { position: absolute; top: -5px; left: -5px; width: 100px; height: 100px; transform: rotate(-90deg); pointer-events: none; }
+        .progress-ring__circle { stroke: var(--accent); stroke-width: 4; fill: transparent; stroke-dasharray: 283; stroke-dashoffset: 283; transition: stroke-dashoffset 0.1s linear; }
+
+        .score-big {
+            font-family: var(--font-display); font-size: 6rem; line-height: 1; margin: 15px 0;
+            text-shadow: 0 0 25px var(--accent); text-align: center; width: 100%;
+        }
+        
+        .info-grid { display: flex; flex-direction: column; gap: 10px; width: 100%; margin-top: 20px; }
+        
+        .info-box {
+            background: rgba(255, 51, 133, 0.08); border: 1px solid rgba(255, 51, 133, 0.2);
+            border-radius: 12px; padding: 20px; text-align: center;
+        }
+        
+        .info-title {
+            font-family: var(--font-display); font-style: italic; font-size: 1.4rem;
+            color: #fff; text-shadow: 0 0 10px var(--accent); margin-bottom: 10px; letter-spacing: 1px;
+        }
+        
+        .timeline-list { list-style: none; font-size: 0.9rem; padding: 0; }
+        .timeline-list li { margin-bottom: 8px; }
+        .timeline-list span { color: #ff99cc; font-weight: 700; }
+
+        .legal-disclaimer {
+            margin-top: 30px; font-size: 0.6rem; opacity: 0.4;
+            max-width: 90%; line-height: 1.4; text-align: center; font-family: monospace;
+        }
+
+        #soul-card.screenshot-mode {
+            background: linear-gradient(135deg, #1a0b14 0%, #000000 100%);
+            padding: 30px; border: 2px solid var(--accent);
+        }
+        .card-footer { display: none; margin-top: 20px; opacity: 0.5; font-size: 0.7rem; letter-spacing: 2px; text-transform: uppercase; text-align: center; width: 100%; }
+        #soul-card.screenshot-mode .card-footer { display: block; }
+
+        #screen-intro { justify-content: center; }
+    </style>
+</head>
+<body>
+
+    <div id="transition-layer"><div class="heart-transition">❤</div></div>
+    <div id="rain-container"></div>
+
+    <input type="file" id="upload1" accept="image/*" style="display:none;" onchange="handleUpload(1)">
+    <input type="file" id="upload2" accept="image/*" style="display:none;" onchange="handleUpload(2)">
+
+    <section id="screen-intro" class="screen active">
+        <div class="glass-container" style="justify-content: center; min-height: 50vh;">
+            <h1 class="brand-name">Match Pulse</h1>
+            <p style="opacity: 0.7; letter-spacing: 3px; margin-bottom: 30px; font-size: 0.9rem; margin-top: 25px;;">VALENTINE'S EDITION</p>
+            <button class="btn-main" onclick="goToCamera()">Start</button>
+        </div>
+    </section>
+
+    <section id="screen-camera" class="screen">
+        <div class="glass-container">
+            <h2 class="page-header">Sync Souls</h2>
+            <p style="font-size: 0.8rem; opacity: 0.6;">Align your energy</p>
+            
+            <div class="stage-area">
+                <div class="cam-frame" id="frame1">
+                    <canvas id="canvas1" class="mirrored"></canvas>
+                    <div class="frame-controls" id="controls1">
+                        <button class="btn-mini" onclick="capture(1)">Capture</button>
+                        <button class="btn-mini btn-upload" onclick="document.getElementById('upload1').click()">Upload</button>
+                    </div>
+                </div>
+                <div class="input-group">
+                    <input type="text" id="name1" class="name-input" placeholder="Name 1" maxlength="12">
+                    <select id="zodiac1" class="zodiac-select">
+                        <option value="">Sign</option>
+                        <option value="♈">♈ Aries</option><option value="♉">♉ Taurus</option>
+                        <option value="♊">♊ Gemini</option><option value="♋">♋ Cancer</option>
+                        <option value="♌">♌ Leo</option><option value="♍">♍ Virgo</option>
+                        <option value="♎">♎ Libra</option><option value="♏">♏ Scorpio</option>
+                        <option value="♐">♐ Sag</option><option value="♑">♑ Cap</option>
+                        <option value="♒">♒ Aqua</option><option value="♓">♓ Pisces</option>
+                    </select>
+                </div>
+
+                <div class="center-controls">
+                    <div id="scan-instruction" style="font-size:0.6rem; letter-spacing:2px; opacity:0.7; margin-bottom:5px;">HOLD TO SCAN</div>
+                    <div class="scanner-btn" id="scan-btn">
+                        <svg class="progress-ring"><circle class="progress-ring__circle" r="45" cx="50" cy="50"/></svg>
+                        <span class="btn-text" style="font-size: 0.8rem;">TOUCH</span>
+                    </div>
+                </div>
+
+                <div class="cam-frame" id="frame2">
+                    <canvas id="canvas2" class="mirrored"></canvas>
+                    <div class="frame-controls" id="controls2">
+                        <button class="btn-mini" onclick="capture(2)">Capture</button>
+                        <button class="btn-mini btn-upload" onclick="document.getElementById('upload2').click()">Upload</button>
+                    </div>
+                </div>
+                <div class="input-group">
+                    <input type="text" id="name2" class="name-input" placeholder="Name 2" maxlength="12">
+                    <select id="zodiac2" class="zodiac-select">
+                        <option value="">Sign</option>
+                        <option value="♈">♈ Aries</option><option value="♉">♉ Taurus</option>
+                        <option value="♊">♊ Gemini</option><option value="♋">♋ Cancer</option>
+                        <option value="♌">♌ Leo</option><option value="♍">♍ Virgo</option>
+                        <option value="♎">♎ Libra</option><option value="♏">♏ Scorpio</option>
+                        <option value="♐">♐ Sag</option><option value="♑">♑ Cap</option>
+                        <option value="♒">♒ Aqua</option><option value="♓">♓ Pisces</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <video id="video-feed" autoplay playsinline muted style="display:none;"></video>
+    </section>
+
+    <section id="screen-result" class="screen">
+        <div class="glass-container" id="soul-card-container">
+            <div id="soul-card">
+                <p style="text-align: center; letter-spacing: 3px; color: var(--accent); margin-bottom: 5px; font-size: 0.7rem; font-weight:700;">SOUL CONNECTION</p>
+                <div class="score-big" id="score-text">0%</div>
+                <div style="font-family: var(--font-display); font-size: 1.8rem; margin: 5px 0; text-transform: capitalize; text-align: center;" id="final-names"></div>
+                <p id="msg-text" style="font-size: 1.2rem; margin: 10px 0; font-style: italic; color: #ff99cc; text-align: center;"></p>
+                
+                <div style="border-top: 1px solid rgba(255,255,255,0.1); width: 100%; margin: 15px 0;"></div>
+
+                <div class="info-grid">
+                    <div class="info-box">
+                        <div class="info-title">💘 Date Idea</div>
+                        <div class="info-content" id="date-idea">Loading...</div>
+                    </div>
+                    <div class="info-box">
+                        <div class="info-title">🔮 Future Timeline</div>
+                        <ul class="timeline-list" id="timeline-data"></ul>
+                    </div>
+                </div>
+                <div class="card-footer">Match Pulse AI</div>
+            </div>
+
+            <div style="margin-top: 25px; display: flex; gap: 10px; width: 100%;">
+                <button class="btn-main" style="margin-top:0; flex:1; font-size:0.8rem; padding:12px;" onclick="downloadCard()">Save Card</button>
+                <button class="btn-main" style="margin-top:0; flex:1; background:transparent; border:1px solid rgba(255,255,255,0.3); font-size:0.8rem; padding:12px;" onclick="location.reload()">Reset</button>
+            </div>
+            
+            <p class="legal-disclaimer">
+                DISCLAIMER: The results produced by Match Pulse are entirely algorithmic and AI-generated for entertainment purposes only. <br>
+                The developers are not responsible for the accuracy or real-world implications of these results.
+            </p>
+        </div>
+    </section>
+
+    <script>
+        function makeRain() {
+            const el = document.createElement('div');
+            el.innerHTML = '❤'; el.className = 'rain-heart';
+            el.style.left = Math.random() * 100 + 'vw';
+            el.style.fontSize = (Math.random() * 20 + 10) + 'px';
+            el.style.animationDuration = (Math.random() * 3 + 2) + 's';
+            document.getElementById('rain-container').appendChild(el);
+            setTimeout(() => el.remove(), 5000);
+        }
+        setInterval(makeRain, 300);
+
+        const video = document.getElementById('video-feed');
+        const c1 = document.getElementById('canvas1');
+        const c2 = document.getElementById('canvas2');
+        let stream = null, state = { p1: false, p2: false }, animationId = null;
+        let uploaded = { p1: false, p2: false };
+
+        async function goToCamera() {
+            document.getElementById('screen-intro').classList.remove('active');
+            document.getElementById('screen-camera').classList.add('active');
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 640 } } }); 
+                video.srcObject = stream; await video.play(); drawLoop();
+            } catch(e) { console.log("Camera optional"); }
+        }
+
+        function drawLoop() {
+            if(c1.width !== c1.clientWidth) { c1.width = c1.clientWidth; c1.height = c1.clientHeight; }
+            if(c2.width !== c2.clientWidth) { c2.width = c2.clientWidth; c2.height = c2.clientHeight; }
+
+            const size = Math.min(video.videoWidth, video.videoHeight);
+            const sx = (video.videoWidth - size) / 2;
+            const sy = (video.videoHeight - size) / 2;
+
+            if(!state.p1 && !uploaded.p1 && video.readyState === 4) {
+                c1.getContext('2d').drawImage(video, sx, sy, size, size, 0, 0, c1.width, c1.height);
+            }
+            if(!state.p2 && !uploaded.p2 && video.readyState === 4) {
+                c2.getContext('2d').drawImage(video, sx, sy, size, size, 0, 0, c2.width, c2.height);
+            }
+            
+            animationId = requestAnimationFrame(drawLoop);
+        }
+
+        function capture(id) {
+            state['p'+id] = true;
+            document.getElementById('controls'+id).style.display = 'none';
+            checkReady();
+        }
+
+        function handleUpload(id) {
+            const input = document.getElementById('upload' + id);
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const ctx = document.getElementById('canvas' + id).getContext('2d');
+                        // REMOVE MIRROR CLASS FOR UPLOADS
+                        document.getElementById('canvas' + id).classList.remove('mirrored');
+                        
+                        const size = Math.min(img.width, img.height);
+                        const sx = (img.width - size) / 2;
+                        const sy = (img.height - size) / 2;
+                        ctx.drawImage(img, sx, sy, size, size, 0, 0, ctx.canvas.width, ctx.canvas.height);
+                        
+                        state['p'+id] = true;
+                        uploaded['p'+id] = true;
+                        document.getElementById('controls'+id).style.display = 'none';
+                        checkReady();
+                    }
+                    img.src = e.target.result;
+                }
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        function checkReady() {
+            if (state.p1 && state.p2) {
+                cancelAnimationFrame(animationId);
+                document.getElementById('scan-btn').classList.add('ready');
+            }
+        }
+
+        let scanTimer = null;
+        const circle = document.querySelector('.progress-ring__circle');
+        const scanBtn = document.getElementById('scan-btn');
+        const instruction = document.getElementById('scan-instruction');
+
+        const startScan = (e) => {
+            if (!state.p1 || !state.p2) return;
+            if(e.type === 'touchstart') e.preventDefault();
+            scanBtn.classList.add('holding');
+            instruction.innerText = "ANALYZING...";
+            instruction.style.color = "#ff3385";
+            let percent = 0;
+            scanTimer = setInterval(() => {
+                percent += 3; 
+                circle.style.strokeDashoffset = 283 - (283 * percent / 100);
+                if (percent >= 100) { clearInterval(scanTimer); triggerTransition(); }
+            }, 20);
+        };
+
+        const stopScan = () => {
+            scanBtn.classList.remove('holding');
+            instruction.innerText = "HOLD TO SCAN";
+            instruction.style.color = "rgba(255,255,255,0.7)";
+            clearInterval(scanTimer);
+            circle.style.strokeDashoffset = 283;
+        };
+
+        scanBtn.addEventListener('mousedown', startScan);
+        scanBtn.addEventListener('touchstart', startScan);
+        scanBtn.addEventListener('mouseup', stopScan);
+        scanBtn.addEventListener('touchend', stopScan);
+
+        const DATE_IDEAS = ["Midnight Stargazing 🍷", "Neon Arcade Battle 🕹️", "Pottery Class 🏺", "Hidden Bar 🍸", "Sunrise Hike 🌊", "Movie Night 🏰", "Late Drive 🚗", "Cooking 🍝", "Jazz Club 🎷"];
+        const PETS = ["Golden Retriever 🐕", "Lazy Persian Cat 🐈", "Wise Turtle 🐢", "Hyper Bunny 🐇", "Chaos Gecko 🦎", "Loyal Wolf 🐺", "Sleepy Koala 🐨", "Tiny Guinea Pig 🐹", "Playful Husky 🐺", "Chatty Parrot 🦜", "Calm Gold Fish 🐠", "Peaceful Dove 🕊️"];
+        const TRIPS = ["Tokyo 🗼", "Paris 🥐", "Bali 🌴", "Iceland ❄️", "New York 🗽", "Santorini 🏛️", "Kyoto ⛩️", "Swiss Alps 🏔️", "Great Wall of China 🏯", "Pyramids of Giza 🛕", "Rome 🏛️", "Barcelona 🎨", "Amsterdam 🚲", "Dubai 🏙️", "Venice 🚤", "Prague 🕰️", "Sydney 🎭", "Cape Town 🌍"];
+        const VIBES = ["Power Couple ⚡", "Chaotic Good 🌀", "Cozy Souls ☕", "Ride or Die 🏍️", "Twin Flames 🔥", "Old Soul Energy 🕰️", "Main Character Energy 🎬", "Soft Chaos 🌫️", "Peaceful Rebel ✌️", "Late Night Thinkers 🌙", "Low-Key Legends 🏆", "Hopeless Romantics 🌹", "Quietly Unstoppable 🚀", "Thunder & Calm ⚡🌊"];
+        
+        const TAGLINES = {
+            Friendship: ["Partners in Crime 👯", "Platonic Soulmates ✨", "Perfect Couple ✨"],
+            Lovers: ["Electric Romance ⚡", "Cosmic Love ❤️", "True Lovers ❤️"],
+            Affection: ["Butterflies Daily 🦋", "Heartwarming Bond 💖", "Deep Affection 💖"],
+            Marriage: ["Eternal Union 💒", "Lifetime of Love 🏡", "Destined for Marriage 💍"],
+            Enemy: ["Chaos & Passion 🔥", "Rivals to Lovers? ⚔️", "Spicy Chemistry 🌶️"],
+            Sibling: ["Chaotic Siblings 🤪", "Zero Romance 🎮", "Kindred Spirits 🌸"],
+            TwinSoul: ["Twin Flames 🔥", "Mirror Souls 🪞", "Perfect Match ♾️"]
+        };
+
+        function triggerTransition() {
+            const layer = document.getElementById('transition-layer');
+            const heart = layer.querySelector('.heart-transition');
+            layer.style.opacity = '1';
+            setTimeout(() => { heart.style.fontSize = '200vmax'; }, 50); 
+            setTimeout(() => {
+                document.getElementById('screen-camera').classList.remove('active');
+                document.getElementById('screen-result').classList.add('active');
+                calculateMatch();
+            }, 600);
+            setTimeout(() => { layer.style.opacity = '0'; heart.style.display = 'none'; }, 1000);
+        }
+
+        function analyzePhotos() { return Math.floor(Math.random() * (100 - 60) + 60); }
+
+        function calculateMatch() {
+            const n1 = document.getElementById('name1').value.trim() || "Soul 1";
+            const n2 = document.getElementById('name2').value.trim() || "Soul 2";
+            const z1 = document.getElementById('zodiac1').value;
+            const z2 = document.getElementById('zodiac2').value;
+
+            document.getElementById('final-names').innerText = `${z1} ${n1} & ${n2} ${z2}`;
+
+            let s1 = n1.toLowerCase().replace(/[^a-z]/g, "").split("");
+            let s2 = n2.toLowerCase().replace(/[^a-z]/g, "").split("");
+            let isTwin = (n1.toLowerCase() === n2.toLowerCase() && n1.length > 0);
+
+            if (!isTwin) {
+                for (let i = 0; i < s1.length; i++) {
+                    for (let j = 0; j < s2.length; j++) {
+                        if (s1[i] === s2[j]) { s1[i] = "*"; s2[j] = "*"; break; }
+                    }
+                }
+            }
+
+            let count = 0;
+            for(let c of s1) if(c !== "*") count++;
+            for(let c of s2) if(c !== "*") count++;
+
+            let flames = ["Friendship", "Lovers", "Affection", "Marriage", "Enemy", "Sibling"];
+            let resultKey = "Friendship";
+
+            if (isTwin || (count === 0 && n1.length > 0)) resultKey = "TwinSoul";
+            else if (count > 0) {
+                while(flames.length > 1) {
+                    let index = (count % flames.length) - 1;
+                    if(index === -1) index = flames.length - 1;
+                    flames.splice(index, 1);
+                    flames = flames.slice(index).concat(flames.slice(0, index));
+                }
+                resultKey = flames[0];
+            }
+
+            let baseScore = {Friendship:85, Lovers:90, Affection:80, Marriage:95, Enemy:60, Sibling:70, TwinSoul:100}[resultKey];
+            let photoScore = analyzePhotos();
+            let finalScore = Math.floor((baseScore + photoScore) / 2);
+
+            let opts = TAGLINES[resultKey];
+            let verdict = opts[Math.floor(Math.random() * opts.length)];
+            if(finalScore > 90) verdict += " 🔥";
+            document.getElementById('msg-text').innerText = verdict;
+
+            document.getElementById('date-idea').innerText = DATE_IDEAS[Math.floor(Math.random() * DATE_IDEAS.length)];
+            document.getElementById('timeline-data').innerHTML = `
+                <li><span>Next Trip:</span> ${TRIPS[Math.floor(Math.random() * TRIPS.length)]}</li>
+                <li><span>Spirit Pet:</span> ${PETS[Math.floor(Math.random() * PETS.length)]}</li>
+                <li><span>Vibe:</span> ${VIBES[Math.floor(Math.random() * VIBES.length)]}</li>
+            `;
+
+            let curr = 0;
+            const el = document.getElementById('score-text');
+            const timer = setInterval(() => {
+                curr++;
+                if(curr > finalScore) {
+                    clearInterval(timer);
+                    confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 }, colors: ['#ff3385', '#fff'] });
+                } else {
+                    el.innerText = curr + "%";
+                }
+            }, 20);
+        }
+
+        function downloadCard() {
+            const card = document.getElementById('soul-card');
+            card.classList.add('screenshot-mode');
+            
+            html2canvas(card, { backgroundColor: null, scale: 2 }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = 'MatchPulse_Result.png';
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                card.classList.remove('screenshot-mode');
+            });
+        }
+    </script>
+</body>
+</html>
